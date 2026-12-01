@@ -74,7 +74,7 @@ def _run_ocr_local(img, method, lang='en') -> list[OcrResult]:
             interpolation=cv2.INTER_CUBIC
         )
 
-        config = "--oem 1 --psm 11"
+        config = "--oem 3 --psm 12"
 
         data = pytesseract.image_to_data(
             gray,

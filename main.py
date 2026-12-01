@@ -15,7 +15,7 @@ TRAINING_DATASET_ANNOTATION_PATH = "./dataset/training_data/annotations/"
 
 
 CHOSEN_METHODS = ["easyocr", "tesseract", "paddleocr"]
-
+#CHOSEN_METHODS = ["tesseract"]
 
 def load_image(image_path):
     return cv2.imread(image_path)
@@ -114,7 +114,7 @@ def pipeline_all(limit=10):
     jpg_quals = [100, 75, 50, 25, 5]
     size_ratios = [1, 1.5, 0.75, 0.5, 0.33]
     noise_stds = [0, 50, 100, 200]
-    sr_ratios = [0.75, 0.5, 0.33]
+    sr_ratios = [1, 0.75, 0.5, 0.33]
 
     img_filepaths = sorted(Path(TRAINING_DATASET_IMAGE_PATH).glob("*.png"))
 
