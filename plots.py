@@ -4,7 +4,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 import numpy as np
-
+import cv2
 
 OUTPUT_PATH = Path("./results")
 METHOD_COLORS = {
@@ -245,5 +245,202 @@ def plot_example(img, evaluations, title):
         OUTPUT_PATH / f"example_{title.replace(' ', '_')}.png",
         dpi=150,
     )
+    plt.show()
+    plt.close(fig)
+
+
+def plot_example2(img, evaluations, title, ocr_boxes=None):
+    """
+    evaluations:
+        {
+            "paddleocrVL": wynik evaluate_ocr_vs_ground_truth(...)
+        }
+
+    ocr_boxes:
+        {
+            "paddleocrVL": lista obiektów OcrResult
+        }
+    """
+
+    OUTPUT_PATH.mkdir(parents=True, exist_ok=True)
+
+    img_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+
+    methods = list(evaluations.keys())
+
+    fig, axes = plt.subplots(
+        1,
+        len(methods),
+        figsize=(10 * len(methods), 10),
+    )
+
+    if len(methods) == 1:
+        axes = [axes]
+
+    def get_box_points(box):
+        """
+        Obsługuje:
+        [x1, y1, x2, y2]
+        [[x1, y1], [x2, y2], ...]
+        [x1, y1, x2, y2, ...]
+        """
+
+        if box is None:
+            return None
+
+        box = np.asarray(box, dtype=float)
+
+        if box.ndim == 1:
+            if len(box) == 4:
+                x1, y1, x2, y2 = box
+
+                return np.array([
+                    [x1, y1],
+                    [x2, y1],
+                    [x2, y2],
+                    [x1, y2],
+                ])
+
+            if len(box) >= 6 and len(box) % 2 == 0:
+                return box.reshape(-1, 2)
+
+        elif box.ndim == 2 and box.shape[1] == 2:
+            return box
+
+        return None
+
+    for ax, method in zip(axes, methods):
+
+        evaluation = evaluations[method]
+
+        ax.imshow(img_rgb)
+
+        ax.set_title(
+            f"{method}\n"
+            f"CER: {evaluation['average_cer']:.3f} | "
+            f"WER: {evaluation['average_wer']:.3f}",
+            fontsize=12,
+        )
+
+        ax.axis("off")
+
+        # =====================================================
+        # 1. GROUND TRUTH
+        # =====================================================
+
+        for detail in evaluation["details"]:
+
+            x1, y1, x2, y2 = detail["gt_box"]
+            cer = detail["cer"]
+
+            if cer < 0.2:
+                color = "green"
+            elif cer < 0.6:
+                color = "yellow"
+            else:
+                color = "red"
+
+            rect = patches.Rectangle(
+                (x1, y1),
+                x2 - x1,
+                y2 - y1,
+                linewidth=2,
+                edgecolor=color,
+                facecolor="none",
+            )
+
+            ax.add_patch(rect)
+
+            ax.text(
+                x1,
+                max(0, y1 - 3),
+                f"{cer:.2f}",
+                color="black" if color == "yellow" else "white",
+                fontsize=8,
+                bbox=dict(
+                    facecolor=color,
+                    alpha=0.7,
+                    edgecolor="none",
+                    pad=2,
+                ),
+            )
+
+        # =====================================================
+        # 2. OCR DETECTED BOXES
+        # =====================================================
+
+        if ocr_boxes is not None:
+
+            for ocr_result in ocr_boxes.get(method, []):
+
+                # Obsługa zarówno OcrResult, jak i słownika
+                if isinstance(ocr_result, dict):
+                    box = ocr_result.get("box")
+                    text = ocr_result.get("text", "")
+                else:
+                    box = ocr_result.box
+                    text = ocr_result.text
+
+                points = get_box_points(box)
+
+                if points is None:
+                    continue
+
+                polygon = patches.Polygon(
+                    points,
+                    closed=True,
+                    linewidth=1.5,
+                    edgecolor="blue",
+                    facecolor="none",
+                    linestyle="--",
+                )
+
+                ax.add_patch(polygon)
+
+        # =====================================================
+        # 3. LEGEND
+        # =====================================================
+
+        legend_elements = [
+            patches.Patch(
+                edgecolor="green",
+                facecolor="none",
+                label="GT: CER < 0.2",
+            ),
+            patches.Patch(
+                edgecolor="yellow",
+                facecolor="none",
+                label="GT: CER < 0.6",
+            ),
+            patches.Patch(
+                edgecolor="red",
+                facecolor="none",
+                label="GT: CER >= 0.6",
+            ),
+            patches.Patch(
+                edgecolor="blue",
+                facecolor="none",
+                linestyle="--",
+                label="OCR detected boxes",
+            ),
+        ]
+
+        ax.legend(
+            handles=legend_elements,
+            loc="upper right",
+            fontsize=8,
+        )
+
+    fig.suptitle(title)
+    fig.tight_layout()
+
+    safe_title = title.replace(" ", "_")
+
+    fig.savefig(
+        OUTPUT_PATH / f"example_{safe_title}.png",
+        dpi=150,
+        bbox_inches="tight",
+    )
+
     plt.show()
     plt.close(fig)

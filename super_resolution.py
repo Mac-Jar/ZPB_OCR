@@ -70,7 +70,7 @@ def get_realesrgan_model():
         scale=SCALE,
         model_path=str(MODEL_PATH),
         model=model,
-        tile=400,
+        tile=0,
         tile_pad=10,
         pre_pad=0,
         half=(device.type == "cuda"),

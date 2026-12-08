@@ -58,6 +58,23 @@ def get_paddleocr_reader(lang: str):
         enable_mkldnn=False,
     )
 
+@lru_cache(maxsize=None)
+def get_paddleocrVL_reader(lang: str):
+    import sys
+    import types
+
+    modelscope_stub = types.ModuleType("modelscope")
+    modelscope_stub.__path__ = []
+
+    def snapshot_download(*args, **kwargs):
+        raise RuntimeError("ModelScope downloads are disabled in this process")
+
+    modelscope_stub.snapshot_download = snapshot_download
+    sys.modules["modelscope"] = modelscope_stub
+
+    from paddleocr import PaddleOCRVL
+
+    return PaddleOCRVL()
 
 def _run_ocr_local(img, method, lang='en') -> list[OcrResult]:
     results = []
@@ -166,6 +183,72 @@ def _run_ocr_local(img, method, lang='en') -> list[OcrResult]:
                         box=list(np.hstack((poly[0], poly[2]))),
                     )
                 )
+
+
+
+
+
+    elif method == 'paddleocrvl':
+
+        ocr = get_paddleocrVL_reader(lang)
+
+        raw = ocr.predict(to_bgr_array(img))
+
+        for page in raw:
+
+            page_data = page.json
+
+            # Wynik PaddleOCR-VL jest opakowany w klucz "res"
+
+            page_data = page_data.get("res", page_data)
+
+            parsing_results = page_data.get("parsing_res_list", [])
+
+            for block in parsing_results:
+
+                text = block.get("block_content", "")
+
+                if not text or not text.strip():
+                    continue
+
+                bbox = block.get("block_bbox")
+
+                if bbox is None:
+                    continue
+
+                bbox = np.asarray(bbox, dtype=float).reshape(-1)
+
+                if len(bbox) != 4:
+                    continue
+
+                x1, y1, x2, y2 = bbox
+
+                box = [
+
+                    float(min(x1, x2)),
+
+                    float(min(y1, y2)),
+
+                    float(max(x1, x2)),
+
+                    float(max(y1, y2))
+
+                ]
+
+                results.append(
+
+                    OcrResult(
+
+                        text=text.strip(),
+
+                        confidence=1.0,
+
+                        box=box
+
+                    )
+
+                )
+
 
     else:
         raise ValueError(f"Unsupported OCR method: {method}")
